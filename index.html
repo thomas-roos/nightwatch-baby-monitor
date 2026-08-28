@@ -1,0 +1,775 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1, viewport-fit=cover">
+<title>Nightwatch — Baby Monitor</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.2/peerjs.min.js"></script>
+<style>
+  :root{
+    --bg:#0d1120;
+    --bg-panel:#161c30;
+    --bg-panel-raised:#1c2340;
+    --hairline:#2a3252;
+    --text:#eef0f7;
+    --text-muted:#8b93b0;
+    --moon:#8fb2d9;
+    --nightlight:#e8a854;
+    --nightlight-dim:#e8a85433;
+    --danger:#e0665b;
+    --radius:18px;
+  }
+  *{box-sizing:border-box;}
+  html,body{height:100%;}
+  body{
+    margin:0;
+    background:
+      radial-gradient(ellipse 60% 40% at 50% 0%, #1a2140 0%, transparent 60%),
+      var(--bg);
+    color:var(--text);
+    font-family:'Manrope', sans-serif;
+    min-height:100vh;
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    -webkit-tap-highlight-color:transparent;
+  }
+  .stars{
+    position:fixed; inset:0; pointer-events:none; z-index:0;
+    background-image:
+      radial-gradient(1px 1px at 20% 30%, #ffffff55 50%, transparent),
+      radial-gradient(1px 1px at 70% 15%, #ffffff40 50%, transparent),
+      radial-gradient(1.5px 1.5px at 40% 70%, #ffffff35 50%, transparent),
+      radial-gradient(1px 1px at 85% 60%, #ffffff45 50%, transparent),
+      radial-gradient(1px 1px at 10% 80%, #ffffff30 50%, transparent);
+    opacity:0.7;
+  }
+  header{
+    position:relative; z-index:1;
+    padding:2.2rem 1.5rem 1rem;
+    text-align:center;
+  }
+  header h1{
+    font-family:'Fraunces', serif;
+    font-weight:500;
+    font-size:1.6rem;
+    letter-spacing:0.01em;
+    margin:0;
+    display:flex; align-items:center; justify-content:center; gap:0.5rem;
+  }
+  header p{
+    color:var(--text-muted);
+    font-size:0.85rem;
+    margin:0.35rem 0 0;
+  }
+  main{
+    position:relative; z-index:1;
+    width:100%; max-width:480px;
+    padding:0 1.25rem 3rem;
+    flex:1;
+    display:flex; flex-direction:column;
+  }
+  .card{
+    background:var(--bg-panel);
+    border:1px solid var(--hairline);
+    border-radius:var(--radius);
+    padding:1.5rem;
+  }
+
+  /* --- role picker --- */
+  .roles{ display:flex; flex-direction:column; gap:0.9rem; margin-top:1rem; }
+  .role-btn{
+    background:var(--bg-panel);
+    border:1px solid var(--hairline);
+    border-radius:var(--radius);
+    padding:1.3rem 1.4rem;
+    text-align:left;
+    color:var(--text);
+    cursor:pointer;
+    transition:border-color .15s ease, transform .15s ease;
+    font-family:inherit;
+  }
+  .role-btn:hover{ border-color:var(--moon); transform:translateY(-1px); }
+  .role-btn .eyebrow{
+    font-size:0.72rem; letter-spacing:0.08em; text-transform:uppercase;
+    color:var(--moon); margin-bottom:0.3rem; font-weight:600;
+  }
+  .role-btn .title{ font-family:'Fraunces', serif; font-size:1.15rem; font-weight:500; }
+  .role-btn .desc{ color:var(--text-muted); font-size:0.85rem; margin-top:0.25rem; line-height:1.4; }
+
+  /* --- shared bits --- */
+  .hidden{ display:none !important; }
+  label{ font-size:0.8rem; color:var(--text-muted); display:block; margin-bottom:0.4rem; }
+  input[type=text]{
+    width:100%; background:var(--bg-panel-raised); border:1px solid var(--hairline);
+    color:var(--text); border-radius:10px; padding:0.85rem 0.9rem;
+    font-size:1.1rem; letter-spacing:0.08em; text-align:center;
+    font-family:'Manrope', sans-serif; text-transform:uppercase;
+  }
+  input[type=text]:focus{ outline:none; border-color:var(--moon); }
+  button.primary{
+    width:100%; background:var(--moon); color:#0d1120; border:none;
+    border-radius:10px; padding:0.85rem; font-size:0.95rem; font-weight:700;
+    cursor:pointer; margin-top:0.9rem; font-family:inherit;
+  }
+  button.primary:disabled{ opacity:0.4; cursor:default; }
+  button.ghost{
+    width:100%; background:transparent; color:var(--text-muted); border:1px solid var(--hairline);
+    border-radius:10px; padding:0.7rem; font-size:0.85rem; cursor:pointer; margin-top:0.6rem;
+    font-family:inherit;
+  }
+  .status-row{
+    display:flex; align-items:center; gap:0.5rem; font-size:0.82rem; color:var(--text-muted);
+    margin-top:0.9rem;
+  }
+  .dot{ width:8px; height:8px; border-radius:50%; background:var(--text-muted); flex:none; }
+  .dot.live{ background:#7bd88f; box-shadow:0 0 8px #7bd88f88; }
+  .dot.err{ background:var(--danger); }
+  .code-display{
+    font-family:'Fraunces', serif; font-size:2.4rem; letter-spacing:0.12em;
+    text-align:center; color:var(--nightlight); margin:0.6rem 0 0.2rem;
+  }
+  .back-link{
+    color:var(--text-muted); font-size:0.8rem; text-align:center; margin-top:1.4rem;
+    cursor:pointer; text-decoration:underline; text-underline-offset:3px;
+  }
+
+  /* --- nightlight signature element --- */
+  .nightlight-wrap{ display:flex; justify-content:center; margin:1.4rem 0 0.6rem; }
+  .nightlight{
+    position:relative; width:140px; height:140px; border-radius:50%;
+    display:flex; align-items:center; justify-content:center;
+  }
+  .nightlight .glow{
+    position:absolute; inset:0; border-radius:50%;
+    background:radial-gradient(circle, var(--nightlight) 0%, var(--nightlight-dim) 55%, transparent 75%);
+    transform:scale(0.55);
+    transition:transform 90ms linear, opacity 90ms linear;
+    opacity:0.55;
+  }
+  .nightlight .core{
+    width:64px; height:64px; border-radius:50%;
+    background:var(--bg-panel-raised); border:1px solid var(--hairline);
+    display:flex; align-items:center; justify-content:center;
+    font-size:1.5rem; z-index:1;
+  }
+  .nightlight.alert .core{ border-color:var(--nightlight); }
+
+  video{ width:100%; border-radius:12px; background:#000; display:block; }
+  .video-wrap{ position:relative; margin-top:1rem; }
+  .video-wrap .tag{
+    position:absolute; top:0.5rem; left:0.5rem; background:#00000088; padding:0.15rem 0.5rem;
+    border-radius:6px; font-size:0.7rem; color:var(--text-muted);
+  }
+
+  .talk-btn{
+    width:100%; margin-top:1rem; padding:1.1rem; border-radius:14px; border:1px solid var(--hairline);
+    background:var(--bg-panel-raised); color:var(--text); font-family:inherit; font-weight:600;
+    font-size:0.95rem; cursor:pointer; user-select:none; transition:background .1s ease, border-color .1s ease;
+  }
+  .talk-btn.active{ background:var(--nightlight); color:#1c1200; border-color:var(--nightlight); }
+
+  .note{ font-size:0.78rem; color:var(--text-muted); line-height:1.5; margin-top:1.1rem; }
+  .note strong{ color:var(--text); }
+  .debug-box{
+    background:#05070f; border:1px solid var(--hairline); border-radius:10px;
+    padding:0.6rem 0.7rem; margin-top:0.9rem;
+    font-family:ui-monospace, 'SF Mono', 'Roboto Mono', monospace;
+    font-size:0.68rem; line-height:1.5; color:#9fb3d8;
+    max-height:220px; overflow-y:auto; white-space:pre-wrap; word-break:break-word;
+  }
+  .debug-actions{ display:flex; gap:0.5rem; margin-top:0.5rem; }
+  .debug-actions button{
+    flex:1; background:var(--bg-panel-raised); border:1px solid var(--hairline); color:var(--text-muted);
+    border-radius:8px; padding:0.5rem; font-size:0.75rem; font-family:inherit; cursor:pointer;
+  }
+
+  /* --- camera controls (nursery) --- */
+  .cam-controls{ display:flex; gap:0.5rem; margin-top:0.7rem; }
+  .cam-btn{
+    flex:1; background:var(--bg-panel-raised); border:1px solid var(--hairline); color:var(--text);
+    border-radius:10px; padding:0.65rem 0.4rem; font-size:0.78rem; font-family:inherit; cursor:pointer;
+    display:flex; flex-direction:column; align-items:center; gap:0.2rem;
+  }
+  .cam-btn .icon{ font-size:1.15rem; }
+  .cam-btn.on{ border-color:var(--nightlight); color:var(--nightlight); background:#3a2c14; }
+
+  /* --- motion badge (parent) --- */
+  .motion-badge{
+    display:flex; align-items:center; justify-content:center; gap:0.4rem;
+    font-size:0.78rem; color:var(--text-muted); margin-top:0.6rem;
+    padding:0.5rem; border-radius:10px; border:1px solid var(--hairline);
+    background:var(--bg-panel-raised); transition:border-color .15s ease, color .15s ease;
+  }
+  .motion-badge.active{ border-color:#7bd88f; color:#7bd88f; }
+</style>
+</head>
+<body>
+<div class="stars"></div>
+<header>
+  <h1>🌙 Nightwatch</h1>
+  <p>A free, private, peer-to-peer baby monitor</p>
+</header>
+
+<main>
+
+  <!-- ROLE PICKER -->
+  <section id="picker">
+    <div class="roles">
+      <button class="role-btn" onclick="chooseRole('nursery')">
+        <div class="eyebrow">Device in the room</div>
+        <div class="title">Nursery camera</div>
+        <div class="desc">Place this device near your baby. It streams video, audio, and listens for talk-back.</div>
+      </button>
+      <button class="role-btn" onclick="chooseRole('parent')">
+        <div class="eyebrow">Device with you</div>
+        <div class="title">Parent monitor</div>
+        <div class="desc">Watch and listen from anywhere, with a hold-to-talk button and a sound alert.</div>
+      </button>
+    </div>
+    <p class="note">Video and audio travel directly between your two devices (WebRTC, encrypted). Only a short pairing code passes through a public relay to connect them — nothing is recorded or stored anywhere.</p>
+  </section>
+
+  <!-- NURSERY VIEW -->
+  <section id="nursery" class="card hidden">
+    <label>Pairing code — enter this on the parent device</label>
+    <div class="code-display" id="nurseryCode">— — — —</div>
+    <button class="ghost" id="copyCodeBtn" onclick="copyCode()">Copy code</button>
+    <div class="status-row"><span class="dot" id="nurseryDot"></span><span id="nurseryStatus">Starting camera…</span></div>
+    <div class="video-wrap">
+      <video id="nurseryVideo" autoplay playsinline muted></video>
+      <span class="tag">local preview (muted)</span>
+    </div>
+    <video id="rawVideo" autoplay playsinline muted class="hidden"></video>
+    <div class="cam-controls">
+      <button class="cam-btn" id="switchCamBtn" onclick="switchCamera()"><span class="icon">🔄</span>Switch camera</button>
+      <button class="cam-btn hidden" id="torchBtn" onclick="toggleTorch()"><span class="icon">🔦</span>Torch</button>
+      <button class="cam-btn" id="nightModeBtn" onclick="toggleNightMode()"><span class="icon">🌗</span>Night mode</button>
+    </div>
+    <audio id="nurserySpeaker" autoplay></audio>
+    <div class="back-link" onclick="toggleDebug('nursery')" id="nurseryDebugToggle">Show debug log</div>
+    <div class="hidden" id="nurseryDebugWrap">
+      <div class="debug-box" id="nurseryDebug">Log will appear here…</div>
+      <div class="debug-actions">
+        <button onclick="copyLog('nursery')">Copy full log</button>
+        <button onclick="clearLog('nursery')">Clear</button>
+      </div>
+    </div>
+    <div class="back-link" onclick="location.reload()">← End session</div>
+  </section>
+
+  <!-- PARENT VIEW -->
+  <section id="parent" class="card hidden">
+    <div id="parentEntry">
+      <label>Enter the nursery's pairing code</label>
+      <input type="text" id="codeInput" maxlength="6" placeholder="e.g. K7QX2M" autocomplete="off" autocapitalize="characters">
+      <button class="primary" id="connectBtn" onclick="connectToNursery()">Connect</button>
+    </div>
+
+    <div id="parentLive" class="hidden">
+      <div class="status-row"><span class="dot" id="parentDot"></span><span id="parentStatus">Connecting…</span></div>
+
+      <div class="nightlight-wrap">
+        <div class="nightlight" id="nightlight">
+          <div class="glow" id="glow"></div>
+          <div class="core">🌙</div>
+        </div>
+      </div>
+
+      <div class="video-wrap">
+        <video id="remoteVideo" autoplay playsinline></video>
+        <span class="tag">nursery feed</span>
+      </div>
+      <div class="motion-badge" id="motionBadge">No movement detected</div>
+
+      <button class="talk-btn" id="talkBtn">Hold to talk to the nursery</button>
+    </div>
+    <div class="back-link" onclick="toggleDebug('parent')" id="parentDebugToggle">Show debug log</div>
+    <div class="hidden" id="parentDebugWrap">
+      <div class="debug-box" id="parentDebug">Log will appear here…</div>
+      <div class="debug-actions">
+        <button onclick="copyLog('parent')">Copy full log</button>
+        <button onclick="clearLog('parent')">Clear</button>
+      </div>
+    </div>
+    <div class="back-link" onclick="location.reload()">← Disconnect</div>
+  </section>
+
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+let peer, localStream, activeCall;
+const ALERT_THRESHOLD = 0.045; // rms level that counts as "loud"
+
+// STUN (direct connection attempt) + free public TURN relay (fallback when
+// direct connection is blocked, e.g. two different networks / carrier NAT)
+const ICE_CONFIG = {
+  iceServers: [
+    { urls: 'stun:stun.l.google.com:19302' },
+    { urls: 'turn:openrelay.metered.ca:80', username: 'openrelayproject', credential: 'openrelayproject' },
+    { urls: 'turn:openrelay.metered.ca:443', username: 'openrelayproject', credential: 'openrelayproject' },
+    { urls: 'turn:openrelay.metered.ca:443?transport=tcp', username: 'openrelayproject', credential: 'openrelayproject' }
+  ]
+};
+
+function chooseRole(role){
+  $('picker').classList.add('hidden');
+  if(role === 'nursery'){
+    $('nursery').classList.remove('hidden');
+    startNursery();
+  } else {
+    $('parent').classList.remove('hidden');
+  }
+}
+
+function genCode(){
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // no 0/O/1/I
+  let out = '';
+  for(let i=0;i<6;i++) out += chars[Math.floor(Math.random()*chars.length)];
+  return out;
+}
+
+function setDot(el, state){ // state: 'idle' | 'live' | 'err'
+  el.className = 'dot' + (state==='live' ? ' live' : state==='err' ? ' err' : '');
+}
+
+const logs = { nursery: [], parent: [] };
+function ts(){
+  const d = new Date();
+  return d.toTimeString().slice(0,8) + '.' + String(d.getMilliseconds()).padStart(3,'0');
+}
+function log(role, msg){
+  logs[role].push(`[${ts()}] ${msg}`);
+  const el = document.getElementById(role + 'Debug');
+  if(el){
+    el.textContent = logs[role].join('\n');
+    el.scrollTop = el.scrollHeight;
+  }
+}
+function copyLog(role){
+  const text = logs[role].join('\n') || '(empty)';
+  navigator.clipboard?.writeText(text).then(()=>{
+    const btn = event.target;
+    const orig = btn.textContent;
+    btn.textContent = 'Copied!';
+    setTimeout(()=>{ btn.textContent = orig; }, 1500);
+  });
+}
+function clearLog(role){
+  logs[role] = [];
+  const el = document.getElementById(role + 'Debug');
+  if(el) el.textContent = 'Log cleared.';
+}
+function toggleDebug(role){
+  const wrap = $(role + 'DebugWrap');
+  const toggle = $(role + 'DebugToggle');
+  const showing = !wrap.classList.contains('hidden');
+  wrap.classList.toggle('hidden', showing);
+  toggle.textContent = showing ? 'Show debug log' : 'Hide debug log';
+}
+
+function candidateSummary(cand){
+  if(!cand) return null;
+  // cand.candidate is the raw SDP a-line, e.g. "candidate:... typ host ..."
+  const typeMatch = /typ (\w+)/.exec(cand.candidate || '');
+  const protoMatch = /(udp|tcp)/i.exec(cand.candidate || '');
+  return `${cand.type || (typeMatch && typeMatch[1]) || '?'}/${cand.protocol || (protoMatch && protoMatch[1]) || '?'} ${cand.address || ''}${cand.port ? ':'+cand.port : ''}`.trim();
+}
+
+function attachIceDebug(call, el, role){
+  const tryAttach = () => {
+    const pc = call.peerConnection;
+    if(!pc){ setTimeout(tryAttach, 200); return; }
+    log(role, `peerConnection ready`);
+
+    pc.addEventListener('iceconnectionstatechange', () => log(role, `iceConnectionState → ${pc.iceConnectionState}`));
+    pc.addEventListener('connectionstatechange', () => log(role, `connectionState → ${pc.connectionState}`));
+    pc.addEventListener('icegatheringstatechange', () => log(role, `iceGatheringState → ${pc.iceGatheringState}`));
+    pc.addEventListener('signalingstatechange', () => log(role, `signalingState → ${pc.signalingState}`));
+
+    pc.addEventListener('icecandidate', e => {
+      if(e.candidate) log(role, `local candidate: ${candidateSummary(e.candidate)}`);
+      else log(role, `local candidate gathering finished`);
+    });
+    pc.addEventListener('icecandidateerror', e => {
+      log(role, `candidate error: ${e.errorText || e.errorCode || 'unknown'} (${e.url || 'no url'})`);
+    });
+    pc.addEventListener('track', e => log(role, `track received: ${e.track.kind} (muted=${e.track.muted})`));
+
+    // Poll stats every 2s once ICE starts checking, to reveal the actual selected candidate pair
+    const statsTimer = setInterval(async () => {
+      if(!['checking','connected','completed','disconnected','failed'].includes(pc.iceConnectionState)) return;
+      try{
+        const stats = await pc.getStats();
+        stats.forEach(r => {
+          if(r.type === 'candidate-pair' && r.state === 'succeeded' && r.nominated){
+            log(role, `selected pair: local=${r.localCandidateId} remote=${r.remoteCandidateId} state=${r.state}`);
+          }
+        });
+      }catch(e){}
+      if(['failed','closed'].includes(pc.iceConnectionState) || pc.connectionState === 'closed'){
+        clearInterval(statsTimer);
+      }
+    }, 2000);
+
+    log(role, `initial iceConnectionState: ${pc.iceConnectionState}, connectionState: ${pc.connectionState}`);
+  };
+  tryAttach();
+}
+
+let currentCode = '';
+function copyCode(){
+  if(!currentCode) return;
+  navigator.clipboard?.writeText(currentCode).then(()=>{
+    $('copyCodeBtn').textContent = 'Copied!';
+    setTimeout(()=>{ $('copyCodeBtn').textContent = 'Copy code'; }, 1500);
+  });
+}
+
+let wakeLock = null;
+async function requestWakeLock(){
+  try{
+    if('wakeLock' in navigator){
+      wakeLock = await navigator.wakeLock.request('screen');
+    }
+  }catch(e){ /* not fatal — just means the screen may dim on its own */ }
+}
+document.addEventListener('visibilitychange', () => {
+  if(document.visibilityState === 'visible' && $('nursery') && !$('nursery').classList.contains('hidden')){
+    requestWakeLock();
+  }
+});
+
+/* ---------------- NURSERY: camera pipeline ---------------- */
+let videoDevices = [];
+let currentDeviceIndex = 0;
+let rawStream, audioTrack, canvasVideoTrack, currentVideoTrack;
+let nightMode = false;
+let drawLoopRunning = false;
+
+async function requestNotifyPermission(){
+  try{ if('Notification' in window && Notification.permission === 'default') await Notification.requestPermission(); }catch(e){}
+}
+function notify(title, body){
+  try{
+    if('Notification' in window && Notification.permission === 'granted' && document.hidden){
+      new Notification(title, { body, silent:false });
+    }
+  }catch(e){}
+}
+
+async function startCameraPipeline(deviceId){
+  const constraints = { audio: audioTrack ? false : true, video: deviceId ? { deviceId:{ exact: deviceId } } : { facingMode:'environment' } };
+  const stream = await navigator.mediaDevices.getUserMedia(constraints);
+  const newVideoTrack = stream.getVideoTracks()[0];
+  if(!audioTrack){ audioTrack = stream.getAudioTracks()[0]; }
+
+  // stop the previous physical camera track (if switching)
+  if(currentVideoTrack) currentVideoTrack.stop();
+  currentVideoTrack = newVideoTrack;
+
+  $('rawVideo').srcObject = new MediaStream([newVideoTrack]);
+  await $('rawVideo').play().catch(()=>{});
+
+  // torch availability depends on the physical camera track, so re-check each switch
+  const caps = newVideoTrack.getCapabilities ? newVideoTrack.getCapabilities() : {};
+  $('torchBtn').classList.toggle('hidden', !caps.torch);
+  if(!caps.torch){ $('torchBtn').classList.remove('on'); }
+
+  if(!drawLoopRunning){
+    drawLoopRunning = true;
+    const canvas = document.createElement('canvas');
+    canvas.width = 640; canvas.height = 480;
+    const ctx = canvas.getContext('2d');
+    const rawEl = $('rawVideo');
+    function draw(){
+      if(rawEl.videoWidth){
+        ctx.filter = nightMode ? 'brightness(2.3) contrast(1.35) saturate(0.25) hue-rotate(75deg)' : 'none';
+        ctx.drawImage(rawEl, 0, 0, canvas.width, canvas.height);
+      }
+      requestAnimationFrame(draw);
+    }
+    draw();
+    const canvasStream = canvas.captureStream(15);
+    canvasVideoTrack = canvasStream.getVideoTracks()[0];
+    localStream = new MediaStream([canvasVideoTrack, audioTrack]);
+    $('nurseryVideo').srcObject = localStream;
+  }
+}
+
+async function switchCamera(){
+  try{
+    if(videoDevices.length < 2){
+      const devices = await navigator.mediaDevices.enumerateDevices();
+      videoDevices = devices.filter(d => d.kind === 'videoinput');
+    }
+    if(videoDevices.length < 2){ log('nursery','only one camera available'); return; }
+    currentDeviceIndex = (currentDeviceIndex + 1) % videoDevices.length;
+    log('nursery', `switching camera to device ${currentDeviceIndex}`);
+    await startCameraPipeline(videoDevices[currentDeviceIndex].deviceId);
+  }catch(err){ log('nursery', `switch camera failed: ${err.name || err}`); }
+}
+
+async function toggleTorch(){
+  if(!currentVideoTrack) return;
+  const caps = currentVideoTrack.getCapabilities ? currentVideoTrack.getCapabilities() : {};
+  if(!caps.torch) return;
+  const on = !$('torchBtn').classList.contains('on');
+  try{
+    await currentVideoTrack.applyConstraints({ advanced:[{ torch:on }] });
+    $('torchBtn').classList.toggle('on', on);
+  }catch(err){ log('nursery', `torch toggle failed: ${err.name || err}`); }
+}
+
+function toggleNightMode(){
+  nightMode = !nightMode;
+  $('nightModeBtn').classList.toggle('on', nightMode);
+  log('nursery', `night mode ${nightMode ? 'on' : 'off'}`);
+}
+
+/* ---------------- NURSERY ---------------- */
+async function startNursery(){
+  requestWakeLock();
+  requestNotifyPermission();
+  try{
+    await startCameraPipeline();
+  }catch(err){
+    $('nurseryStatus').textContent = 'Camera/mic permission needed to continue.';
+    setDot($('nurseryDot'),'err');
+    return;
+  }
+
+  const code = genCode();
+  peer = new Peer(code, { debug: 0, config: ICE_CONFIG });
+
+  peer.on('open', id => {
+    currentCode = id;
+    log('nursery', `peer open, id=${id}`);
+    $('nurseryCode').textContent = id.replace(/(.{3})(.{3})/, '$1 $2');
+    $('nurseryStatus').textContent = 'Waiting for the parent device to connect…';
+    setDot($('nurseryDot'),'idle');
+  });
+
+  peer.on('disconnected', () => {
+    log('nursery', 'signaling disconnected, reconnecting…');
+    $('nurseryStatus').textContent = 'Lost the signaling connection — reconnecting…';
+    setDot($('nurseryDot'),'err');
+    peer.reconnect();
+  });
+
+  peer.on('call', call => {
+    log('nursery', 'incoming call received, answering…');
+    call.answer(localStream);
+    activeCall = call;
+    attachIceDebug(call, $('nurseryDebug'), 'nursery');
+    call.on('stream', remoteStream => { log('nursery','remote stream received (talk-back)'); $('nurserySpeaker').srcObject = remoteStream; });
+    call.on('close', () => {
+      log('nursery', 'call closed');
+      $('nurseryStatus').textContent = 'Parent disconnected. Waiting again…';
+      setDot($('nurseryDot'),'idle');
+    });
+    call.on('error', err => log('nursery', `call error: ${err}`));
+    $('nurseryStatus').textContent = 'Connected to parent device.';
+    setDot($('nurseryDot'),'live');
+  });
+
+  peer.on('error', err => {
+    log('nursery', `peer error: ${err.type}`);
+    if(err.type === 'unavailable-id'){ startNursery(); return; }
+    $('nurseryStatus').textContent = 'Connection error: ' + err.type;
+    setDot($('nurseryDot'),'err');
+  });
+}
+
+/* ---------------- PARENT ---------------- */
+function createSilentAudioTrack(){
+  const ctx = new (window.AudioContext || window.webkitAudioContext)();
+  const oscillator = ctx.createOscillator();
+  const dst = ctx.createMediaStreamDestination();
+  const gain = ctx.createGain();
+  gain.gain.value = 0; // inaudible — just needs to exist as a real track
+  oscillator.connect(gain).connect(dst);
+  oscillator.start();
+  return dst.stream.getAudioTracks()[0];
+}
+function createBlankVideoTrack(){
+  const canvas = document.createElement('canvas');
+  canvas.width = 2; canvas.height = 2;
+  canvas.getContext('2d').fillRect(0,0,2,2);
+  return canvas.captureStream(1).getVideoTracks()[0];
+}
+
+async function connectToNursery(){
+  requestNotifyPermission();
+  const code = $('codeInput').value.replace(/\s+/g, '').toUpperCase();
+  if(code.length < 4) return;
+  $('connectBtn').disabled = true;
+  $('connectBtn').textContent = 'Connecting…';
+
+  let micTrack;
+  try{
+    const micStream = await navigator.mediaDevices.getUserMedia({ audio:true });
+    micTrack = micStream.getAudioTracks()[0];
+    micTrack.enabled = false; // muted until push-to-talk
+    log('parent', 'got real mic track (muted, for talk-back)');
+  }catch(err){
+    micTrack = createSilentAudioTrack();
+    micTrack.enabled = false;
+    log('parent', `no mic available (${err.name || err}), using silent placeholder track`);
+  }
+  const blankVideoTrack = createBlankVideoTrack();
+  localStream = new MediaStream([micTrack, blankVideoTrack]);
+  log('parent', 'outgoing stream ready with audio+video m-lines (blank video, since parent never sends real video)');
+
+  peer = new Peer(undefined, { debug: 0, config: ICE_CONFIG });
+  peer.on('open', id => {
+    log('parent', `peer open, my id=${id}, dialing ${code}`);
+    const call = peer.call(code, localStream);
+    activeCall = call;
+    handleParentCall(call);
+    attachIceDebug(call, $('parentDebug'), 'parent');
+
+    // if we haven't received a stream after a while, surface a hint instead of hanging silently
+    const stuckTimer1 = setTimeout(() => {
+      if ($('parentLive').classList.contains('hidden')) {
+        $('connectBtn').textContent = 'Still connecting… trying relay';
+      }
+    }, 6000);
+    const stuckTimer2 = setTimeout(() => {
+      if ($('parentLive').classList.contains('hidden')) {
+        $('connectBtn').disabled = false;
+        $('connectBtn').textContent = 'Connect';
+        alert('No response from the nursery device after 15 seconds.\n\nCheck that:\n• the nursery screen is still on and the page hasn\'t gone to sleep\n• the code was typed with no spaces and matches exactly\n\nThen tap Connect again.');
+        if(peer) peer.destroy();
+      }
+    }, 15000);
+    call.on('stream', () => { clearTimeout(stuckTimer1); clearTimeout(stuckTimer2); });
+  });
+  peer.on('error', err => {
+    log('parent', `peer error: ${err.type}`);
+    $('parentEntry').classList.remove('hidden');
+    $('parentLive').classList.add('hidden');
+    $('connectBtn').disabled = false;
+    $('connectBtn').textContent = 'Connect';
+    alert('Could not connect (' + err.type + '). Check the code and try again.');
+  });
+}
+
+function handleParentCall(call){
+  call.on('stream', remoteStream => {
+    log('parent', `remote stream received: ${remoteStream.getTracks().map(t=>t.kind).join(',')}`);
+    $('parentEntry').classList.add('hidden');
+    $('parentLive').classList.remove('hidden');
+    $('remoteVideo').srcObject = remoteStream;
+    $('parentStatus').textContent = 'Connected to nursery.';
+    setDot($('parentDot'),'live');
+    startSoundMeter(remoteStream);
+    startMotionDetector();
+  });
+  call.on('close', () => {
+    log('parent', 'call closed');
+    $('parentStatus').textContent = 'Nursery disconnected.';
+    setDot($('parentDot'),'err');
+  });
+  call.on('error', err => {
+    log('parent', `call error: ${err}`);
+    $('parentStatus').textContent = 'Connection lost.';
+    setDot($('parentDot'),'err');
+  });
+}
+
+/* ---- push to talk ---- */
+const talkBtn = $('talkBtn');
+['mousedown','touchstart'].forEach(evt => talkBtn.addEventListener(evt, e => {
+  e.preventDefault();
+  if(!localStream) return;
+  localStream.getAudioTracks().forEach(t => t.enabled = true);
+  talkBtn.classList.add('active');
+  talkBtn.textContent = 'Talking…';
+}));
+['mouseup','mouseleave','touchend','touchcancel'].forEach(evt => talkBtn.addEventListener(evt, e => {
+  if(!localStream) return;
+  localStream.getAudioTracks().forEach(t => t.enabled = false);
+  talkBtn.classList.remove('active');
+  talkBtn.textContent = 'Hold to talk to the nursery';
+}));
+
+/* ---- ambient sound meter (signature nightlight) ---- */
+function startSoundMeter(stream){
+  if(!stream.getAudioTracks().length) return;
+  const ctx = new (window.AudioContext || window.webkitAudioContext)();
+  const src = ctx.createMediaStreamSource(stream);
+  const analyser = ctx.createAnalyser();
+  analyser.fftSize = 512;
+  src.connect(analyser);
+  const data = new Uint8Array(analyser.frequencyBinCount);
+  const glow = $('glow');
+  const nightlight = $('nightlight');
+  let alertTimer = null;
+
+  function tick(){
+    analyser.getByteTimeDomainData(data);
+    let sum = 0;
+    for(let i=0;i<data.length;i++){ const v = (data[i]-128)/128; sum += v*v; }
+    const rms = Math.sqrt(sum/data.length);
+    const scale = 0.55 + Math.min(rms*6, 1) * 0.85;
+    glow.style.transform = `scale(${scale})`;
+    glow.style.opacity = 0.4 + Math.min(rms*8, 1)*0.6;
+
+    if(rms > ALERT_THRESHOLD){
+      nightlight.classList.add('alert');
+      if(navigator.vibrate) navigator.vibrate(120);
+      notify('Nightwatch', 'Sound detected in the nursery');
+      clearTimeout(alertTimer);
+      alertTimer = setTimeout(()=>nightlight.classList.remove('alert'), 1500);
+    }
+    requestAnimationFrame(tick);
+  }
+  tick();
+}
+
+/* ---- movement detection (parent side, frame differencing) ---- */
+function startMotionDetector(){
+  const video = $('remoteVideo');
+  const badge = $('motionBadge');
+  const canvas = document.createElement('canvas');
+  const w = 32, h = 24;
+  canvas.width = w; canvas.height = h;
+  const ctx = canvas.getContext('2d', { willReadFrequently:true });
+  let prevData = null;
+  let cooldown = null;
+
+  setInterval(() => {
+    if(!video.videoWidth) return;
+    ctx.drawImage(video, 0, 0, w, h);
+    let frame;
+    try{ frame = ctx.getImageData(0,0,w,h).data; }catch(e){ return; }
+    if(prevData){
+      let diff = 0;
+      for(let i=0;i<frame.length;i+=4){
+        diff += Math.abs(frame[i]-prevData[i]) + Math.abs(frame[i+1]-prevData[i+1]) + Math.abs(frame[i+2]-prevData[i+2]);
+      }
+      const avgDiff = diff / (w*h*3);
+      if(avgDiff > 12){
+        badge.textContent = 'Movement detected';
+        badge.classList.add('active');
+        notify('Nightwatch', 'Movement detected in the nursery');
+        clearTimeout(cooldown);
+        cooldown = setTimeout(() => {
+          badge.textContent = 'No movement detected';
+          badge.classList.remove('active');
+        }, 2000);
+      }
+    }
+    prevData = frame;
+  }, 400);
+}
+
+window.addEventListener('beforeunload', () => { if(activeCall) activeCall.close(); if(peer) peer.destroy(); });
+</script>
+</body>
+</html>
